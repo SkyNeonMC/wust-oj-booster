@@ -1,0 +1,8 @@
+dist/
+__pycache__/
+*.pyc
+.edge-profile/
+*.log
+dom.txt
+preview*.png
+final-preview.png
