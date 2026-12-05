@@ -25,7 +25,7 @@ PY_FILES = [
     "vcruntime140.dll", "vcruntime140_1.dll",
 ]
 PY_DIRS = ["DLLs", "Lib"]
-CORE_FILES = ["proxy.py", "dark.css", "injector.js", "启动刷题.vbs", "使用说明.txt"]
+CORE_FILES = ["proxy.py", "dark.css", "injector.js", "version.txt", "启动刷题.vbs", "使用说明.txt"]
 
 
 def detect_python_dll():
