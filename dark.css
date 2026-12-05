@@ -1,0 +1,281 @@
+/* WUST OJ Booster — 暗色模式（针对 iView / WUSTOJ 的样式覆盖） */
+:root {
+  --wust-bg: #14161a;
+  --wust-surface: #1c1f26;
+  --wust-surface-2: #242832;
+  --wust-line: #343a46;
+  --wust-text: #dfe4ec;
+  --wust-muted: #98a2b3;
+  --wust-accent: #6cb6ff;
+  --wust-green: #4ec9a0;
+}
+
+html, body {
+  background: var(--wust-bg) !important;
+  color: var(--wust-text) !important;
+}
+
+/* iView 布局骨架 */
+.ivu-layout,
+.ivu-layout-content,
+.ivu-layout-sider,
+.ivu-layout-header,
+.ivu-card,
+.ivu-card-body,
+.ivu-card-head,
+.ivu-panel,
+.ivu-tabs-bar,
+.ivu-tabs-content,
+.ivu-dropdown-menu,
+.ivu-select-dropdown,
+.ivu-modal-content,
+.ivu-modal-header,
+.ivu-modal-body,
+.ivu-modal-footer,
+.ivu-popover,
+.ivu-poptip-popper,
+.ivu-tooltip-inner,
+.ivu-notice,
+.ivu-message {
+  background: var(--wust-surface) !important;
+  color: var(--wust-text) !important;
+  border-color: var(--wust-line) !important;
+}
+
+.ivu-layout-header,
+.ivu-menu {
+  background: #181b21 !important;
+  color: var(--wust-text) !important;
+  box-shadow: 0 1px 0 var(--wust-line) !important;
+}
+
+.ivu-menu-dark,
+.ivu-menu-light,
+.ivu-menu-item,
+.ivu-menu-submenu-title,
+.ivu-menu-item-active,
+.ivu-menu-item-selected {
+  color: var(--wust-text) !important;
+  background: transparent !important;
+}
+
+.ivu-menu-item-active:hover,
+.ivu-menu-submenu-title:hover {
+  background: var(--wust-surface-2) !important;
+}
+
+.ivu-menu-dark.ivu-menu-horizontal .ivu-menu-item-active,
+.ivu-menu-dark.ivu-menu-horizontal .ivu-menu-submenu-active {
+  color: var(--wust-accent) !important;
+  background: var(--wust-surface-2) !important;
+}
+
+/* 标题/正文 */
+h1, h2, h3, h4, h5, h6, p, li, td, th, label, span, div {
+  color: var(--wust-text);
+}
+
+a, a:link, a:visited {
+  color: var(--wust-accent) !important;
+}
+a:hover {
+  color: #9dceff !important;
+}
+
+/* 表格 */
+.ivu-table-wrapper,
+.ivu-table,
+.ivu-table th,
+.ivu-table td,
+.ivu-table-header,
+.ivu-table-body,
+.ivu-table-fixed,
+.ivu-table-fixed-header,
+.ivu-table-fixed-body,
+.ivu-table-row-hover td,
+.ivu-table-stripe .ivu-table-body tr:nth-child(2n) td {
+  background: var(--wust-surface) !important;
+  color: var(--wust-text) !important;
+  border-color: var(--wust-line) !important;
+}
+.ivu-table th {
+  background: var(--wust-surface-2) !important;
+}
+.ivu-table-border td,
+.ivu-table-border th {
+  border-right: 1px solid var(--wust-line) !important;
+}
+.ivu-table-row-highlight td {
+  background: #273244 !important;
+}
+
+/* 表单控件 */
+.ivu-input,
+.ivu-input-wrapper textarea,
+textarea,
+.ivu-select-selection,
+.ivu-select-input,
+.ivu-input-number,
+.ivu-input-number-handler-wrap,
+.ivu-date-picker .ivu-select-input,
+.ivu-cascader .ivu-input {
+  background: var(--wust-surface-2) !important;
+  color: var(--wust-text) !important;
+  border-color: var(--wust-line) !important;
+}
+.ivu-input::placeholder,
+textarea::placeholder {
+  color: #7b8494 !important;
+}
+.ivu-input:hover,
+.ivu-input:focus,
+.ivu-select-selection:hover {
+  border-color: var(--wust-accent) !important;
+}
+
+/* 按钮 */
+.ivu-btn,
+.ivu-btn-default,
+.ivu-btn-text,
+.ivu-btn-ghost {
+  background: var(--wust-surface-2) !important;
+  color: var(--wust-text) !important;
+  border-color: var(--wust-line) !important;
+}
+.ivu-btn:hover {
+  background: #2e3440 !important;
+  border-color: var(--wust-accent) !important;
+  color: #fff !important;
+}
+.ivu-btn-primary {
+  background: #2d6fb8 !important;
+  border-color: #2d6fb8 !important;
+  color: #fff !important;
+}
+.ivu-btn-primary:hover {
+  background: #3a82d4 !important;
+}
+.ivu-btn-success {
+  background: #2f7d63 !important;
+  border-color: #2f7d63 !important;
+  color: #fff !important;
+}
+.ivu-btn-error,
+.ivu-btn-danger {
+  background: #a34444 !important;
+  border-color: #a34444 !important;
+  color: #fff !important;
+}
+
+/* 选择器 / 下拉项 */
+.ivu-select-item,
+.ivu-select-item-selected,
+.ivu-select-item-focus,
+.ivu-select-group-title,
+.ivu-dropdown-item {
+  background: var(--wust-surface) !important;
+  color: var(--wust-text) !important;
+}
+.ivu-select-item:hover,
+.ivu-dropdown-item:hover {
+  background: var(--wust-surface-2) !important;
+}
+.ivu-select-item-selected,
+.ivu-select-item-selected:hover {
+  color: var(--wust-accent) !important;
+}
+
+/* 分页 */
+.ivu-page-item,
+.ivu-page-prev,
+.ivu-page-next,
+.ivu-page-options-elevator input {
+  background: var(--wust-surface) !important;
+  color: var(--wust-text) !important;
+  border-color: var(--wust-line) !important;
+}
+.ivu-page-item-active {
+  background: #2d6fb8 !important;
+  border-color: #2d6fb8 !important;
+  color: #fff !important;
+}
+
+/* 标签 / 提示 */
+.ivu-tag,
+.ivu-tag-text,
+.ivu-badge-count,
+.ivu-rate-star {
+  background: var(--wust-surface-2) !important;
+  color: var(--wust-text) !important;
+  border-color: var(--wust-line) !important;
+}
+.ivu-tag-blue { background: #23456b !important; color: #bcdcff !important; }
+.ivu-tag-green { background: #1e5d4b !important; color: #b6f0dc !important; }
+.ivu-tag-red { background: #6d3030 !important; color: #ffcaca !important; }
+.ivu-tag-orange { background: #6d5024 !important; color: #ffe0ac !important; }
+
+/* 题目内容 / 代码块 */
+pre,
+code,
+.hljs,
+.highlight,
+.panel-body pre,
+.problem-content pre,
+.ivu-card-body pre {
+  background: #11141a !important;
+  color: #d6deeb !important;
+  border: 1px solid var(--wust-line) !important;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in { color: #c792ea !important; }
+.hljs-string,
+.hljs-title,
+.hljs-attr { color: #c3e88d !important; }
+.hljs-number,
+.hljs-literal { color: #f78c6c !important; }
+.hljs-comment { color: #6b7280 !important; }
+.hljs-type,
+.hljs-class .hljs-title { color: #ffcb6b !important; }
+
+/* 代码编辑器（CodeMirror） */
+.CodeMirror,
+.CodeMirror-gutters,
+.cm-s-default .CodeMirror-gutters {
+  background: #11141a !important;
+  color: #d6deeb !important;
+  border-color: var(--wust-line) !important;
+}
+.CodeMirror-cursor { border-left-color: #d6deeb !important; }
+.CodeMirror-selected { background: #2b3a52 !important; }
+.CodeMirror-line::selection,
+.CodeMirror-line > span::selection { background: #2b3a52 !important; }
+.cm-s-default .cm-keyword { color: #c792ea !important; }
+.cm-s-default .cm-string { color: #c3e88d !important; }
+.cm-s-default .cm-comment { color: #6b7280 !important; }
+.cm-s-default .cm-number { color: #f78c6c !important; }
+.cm-s-default .cm-type { color: #ffcb6b !important; }
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--wust-bg); }
+::-webkit-scrollbar-thumb {
+  background: #3a4150;
+  border-radius: 5px;
+  border: 2px solid var(--wust-bg);
+}
+::-webkit-scrollbar-thumb:hover { background: #4c566a; }
+
+/* 选中文本 */
+::selection { background: #3a5f8a; color: #fff; }
+
+/* 禁用亮色模式下的白色遮罩 */
+.ivu-modal-mask { background: rgba(0, 0, 0, 0.65) !important; }
+
+/* AC / 状态色 */
+.status-ac,
+.color-success,
+.text-success,
+.el-tag--success { color: var(--wust-green) !important; }
+.status-wa,
+.text-error { color: #ff7b7b !important; }
