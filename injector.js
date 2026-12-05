@@ -17,6 +17,10 @@
   ];
 
   var LS_PREFIX = "wust_booster_problems_";
+  var LS_STATUS_PREFIX = "wust_booster_status_";
+  var CONTEST_PASSWORD = "2842";          // 教学班 2842 的章节密码
+  var UPDATE_API = "/__wb";               // 本地代理提供的管理接口前缀
+  var VERSION = window.__WB_VERSION__ || "3.0.0";
 
   // ---------------------------------------------------------------- 自身样式
   var uiCss = [
@@ -37,7 +41,19 @@
     "border:1px solid #3a4150;color:#98a2b3;border-radius:8px;padding:5px 9px;font-size:11px;",
     "opacity:0;transition:opacity .25s;pointer-events:none}",
     "#wb-hint.show{opacity:1}",
-    "#wb-bar .wb-icon{font-size:14px;line-height:1}"
+    "#wb-bar .wb-icon{font-size:14px;line-height:1}",
+    "#wb-bar #wb-update{color:#9fd0ff}",
+    "#wb-bar .wb-solved{font-size:11px;padding:2px 6px;border-radius:6px;white-space:nowrap}",
+    "#wb-bar .wb-solved.done{background:#123c2a;color:#7ee2a8;border:1px solid #2f7a55}",
+    "#wb-bar .wb-solved.todo{background:#2a2f3a;color:#8b95a5;border:1px solid #3a4150}",
+    "#wb-modal-mask{position:fixed;top:0;left:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}",
+    "#wb-modal{width:min(460px,90vw);max-height:80vh;overflow:auto;background:#1e222b;border:1px solid #3a4150;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:20px 22px;color:#dfe4ec;font:13px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
+    "#wb-modal h3{margin:0 0 12px;font-size:16px;color:#fff}",
+    "#wb-modal .wb-modal-body{white-space:pre-wrap;color:#aab4c4;max-height:46vh;overflow:auto}",
+    "#wb-modal .wb-modal-actions{margin-top:18px;display:flex;justify-content:flex-end;gap:8px}",
+    "#wb-modal button{cursor:pointer;border:1px solid #3a4150;background:#242832;color:#dfe4ec;border-radius:8px;padding:7px 16px;font-size:13px}",
+    "#wb-modal button.wb-primary{background:#2f6feb;border-color:#2f6feb;color:#fff}",
+    "#wb-modal button:disabled{opacity:.5;cursor:wait}"
   ].join("");
   var styleEl = document.createElement("style");
   styleEl.id = "wb-ui-style";
@@ -78,6 +94,20 @@
     }
   }
 
+  function saveStatusMap(cid, map) {
+    try { localStorage.setItem(LS_STATUS_PREFIX + cid, JSON.stringify(map)); } catch (e) {}
+  }
+
+  function getStatusMap(cid) {
+    try {
+      var raw = localStorage.getItem(LS_STATUS_PREFIX + cid);
+      var o = raw ? JSON.parse(raw) : null;
+      return o && typeof o === "object" ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
   // 直接从 OJ 接口拉取本章题目列表（列表页用 JS 跳转，抓不到 <a href>）
   function fetchProblemList(cid, callback) {
     var xhr = new XMLHttpRequest();
@@ -92,12 +122,16 @@
           return;
         }
         var ids = res.data.data.map(function (p) { return p._id; });
+        // 同时记下每题的完成情况：my_status === 0 表示已 AC
+        var statusMap = {};
+        res.data.data.forEach(function (p) { statusMap[String(p._id)] = p.my_status; });
         // 与前端一致：按 _id 升序
         ids.sort(function (a, b) { return String(a) > String(b) ? 1 : (String(a) < String(b) ? -1 : 0); });
         var links = ids.map(function (id) {
           return "/contest/" + cid + "/problem/" + encodeURIComponent(id) + "/";
         });
         saveProblemLinks(cid, links);
+        saveStatusMap(cid, statusMap);
         callback(links);
       } catch (e) {
         callback([]);
@@ -134,9 +168,11 @@
       '<span class="wb-sep"></span>',
       '<button id="wb-prev" title="上一题（快捷键 [ ）">◀ 上一题</button>',
       '<span class="wb-info" id="wb-info">-</span>',
+      '<span class="wb-solved" id="wb-solved"></span>',
       '<button id="wb-next" title="下一题（快捷键 ] ）">下一题 ▶</button>',
       '<span class="wb-sep"></span>',
-      '<button id="wb-theme" title="切换暗色/亮色">◐</button>'
+      '<button id="wb-theme" title="切换暗色/亮色">◐</button>',
+      '<button id="wb-update" title="检查更新（当前 v' + VERSION + '）">⬆ 更新</button>'
     ].join("");
     (document.body || document.documentElement).appendChild(bar);
 
@@ -147,6 +183,7 @@
     document.getElementById("wb-prev").addEventListener("click", gotoPrev);
     document.getElementById("wb-next").addEventListener("click", gotoNext);
     document.getElementById("wb-theme").addEventListener("click", toggleTheme);
+    document.getElementById("wb-update").addEventListener("click", checkUpdate);
     document.getElementById("wb-contest").addEventListener("change", function () {
       location.href = "/contest/" + this.value + "/problems";
     });
@@ -189,6 +226,134 @@
   var problemLinks = [];
   var currentIndex = -1;
   var fetchedContests = {};   // 已经成功拉过列表的章节，避免重复请求
+  var unlocking = {};         // 正在自动解锁的章节
+  var autoUnlocked = {};      // 本页已尝试解锁的章节，避免刷新死循环
+
+  // 教学班 contest 多为密码保护，未解锁时题目接口拿不到数据。
+  // 密码统一为 2842，检测到 access=false 就自动提交并刷新一次。
+  function ensureAccess(cid) {
+    if (!cid || unlocking[cid] || autoUnlocked[cid]) return;
+    try { if (sessionStorage.getItem("wb_unlocked_" + cid)) return; } catch (e) {}
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/api/contest/access?contest_id=" + encodeURIComponent(cid), true);
+    xhr.withCredentials = true;
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      var res = null;
+      try { res = JSON.parse(xhr.responseText); } catch (e) { return; }
+      if (res.error || !res.data || typeof res.data !== "object") return;
+      if (res.data.access !== false) return;   // true=已解锁，其它结构不动
+      unlocking[cid] = true;
+      var px = new XMLHttpRequest();
+      px.open("POST", "/api/contest/password", true);
+      px.withCredentials = true;
+      px.setRequestHeader("Content-Type", "application/json");
+      px.onreadystatechange = function () {
+        if (px.readyState !== 4) return;
+        unlocking[cid] = false;
+        var r = null;
+        try { r = JSON.parse(px.responseText); } catch (e) { return; }
+        autoUnlocked[cid] = true;
+        if (!r.error) {
+          try { sessionStorage.setItem("wb_unlocked_" + cid, "1"); } catch (e) {}
+          showHint("已自动解锁章节 " + cid + "，正在加载题目…");
+          setTimeout(function () { location.reload(); }, 500);
+        } else {
+          showHint("自动解锁失败，请在页面内手动输入密码");
+        }
+      };
+      px.send(JSON.stringify({ contest_id: cid, password: CONTEST_PASSWORD }));
+    };
+    xhr.send();
+  }
+
+  // ---------------------------------------------------------------- 更新
+  function apiJson(url, method, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method || "GET", url, true);
+    xhr.withCredentials = true;
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      var res = null;
+      try { res = JSON.parse(xhr.responseText); } catch (e) {}
+      cb(res, xhr.status);
+    };
+    xhr.send();
+  }
+
+  function closeModal() {
+    var m = document.getElementById("wb-modal-mask");
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+
+  function showModal(title, bodyHtml, buttons) {
+    closeModal();
+    var mask = document.createElement("div");
+    mask.id = "wb-modal-mask";
+    var box = document.createElement("div");
+    box.id = "wb-modal";
+    var h = document.createElement("h3");
+    h.textContent = title;
+    var body = document.createElement("div");
+    body.className = "wb-modal-body";
+    body.innerHTML = bodyHtml;
+    var acts = document.createElement("div");
+    acts.className = "wb-modal-actions";
+    buttons.forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.textContent = b.text;
+      if (b.primary) btn.className = "wb-primary";
+      btn.addEventListener("click", function () { b.onClick(btn); });
+      acts.appendChild(btn);
+    });
+    box.appendChild(h);
+    box.appendChild(body);
+    box.appendChild(acts);
+    mask.appendChild(box);
+    (document.body || document.documentElement).appendChild(mask);
+    mask.addEventListener("click", function (e) { if (e.target === mask) closeModal(); });
+  }
+
+  function checkUpdate() {
+    showHint("正在检查更新…");
+    apiJson(UPDATE_API + "/update/check", "GET", function (res) {
+      if (!res || res.error) {
+        showHint("检查更新失败：" + ((res && res.message) || "网络不可用"));
+        return;
+      }
+      if (!res.needUpdate) {
+        showHint("已是最新版本 v" + (res.current || VERSION));
+        return;
+      }
+      var notes = (res.notes || "（无更新说明）")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/\n/g, "<br>");
+      showModal("发现新版本 " + res.latest,
+        "<div>当前 v" + res.current + " → 最新 " + res.latest + "</div><br><div>" + notes + "</div>",
+        [
+          { text: "取消", onClick: closeModal },
+          { text: "立即更新", primary: true, onClick: function (btn) {
+              btn.disabled = true;
+              btn.textContent = "更新中…";
+              apiJson(UPDATE_API + "/update/apply", "POST", function (r2) {
+                if (!r2 || !r2.ok) {
+                  showHint("更新失败：" + ((r2 && r2.message) || "请检查网络"));
+                  btn.disabled = false;
+                  btn.textContent = "重试";
+                  return;
+                }
+                showModal("更新完成",
+                  "<div>已安装 " + r2.latest + "。正在重启助手，稍后刷新页面即可使用新版。</div>",
+                  [{ text: "知道了", primary: true, onClick: function () {
+                      closeModal();
+                      setTimeout(function () { location.reload(); }, 2500);
+                    } }]);
+                apiJson(UPDATE_API + "/restart", "POST", function () {});
+              });
+            } }
+        ]);
+    });
+  }
 
   function locateCurrent() {
     var path = location.pathname;
@@ -224,6 +389,7 @@
       problemLinks = getProblemLinks(currentContestId);
       currentIndex = -1;
       render();
+      ensureAccess(currentContestId);
       ensureProblemList(currentContestId);
     } else if (mProb) {
       currentContestId = mProb[1];
@@ -233,6 +399,7 @@
       }
       locateCurrent();
       render();
+      ensureAccess(currentContestId);
       ensureProblemList(currentContestId);
     } else {
       currentContestId = null;
@@ -256,6 +423,36 @@
     });
   }
 
+  function renderSolvedStatus() {
+    var el = document.getElementById("wb-solved");
+    if (!el) return;
+    var m = location.pathname.match(/\/contest\/(\d+)\/problem\/([^/]+)/);
+    if (!m || !currentContestId) {
+      el.textContent = "";
+      el.className = "wb-solved";
+      return;
+    }
+    var map = getStatusMap(currentContestId);
+    var key = m[2];
+    try { key = decodeURIComponent(key); } catch (e) {}
+    if (!Object.prototype.hasOwnProperty.call(map, key)) {
+      el.textContent = "状态未知";
+      el.className = "wb-solved todo";
+      return;
+    }
+    var st = map[key];
+    if (st === null || st === undefined) {
+      el.textContent = "○ 未做";
+      el.className = "wb-solved todo";
+    } else if (Number(st) === 0) {
+      el.textContent = "✓ 已完成";
+      el.className = "wb-solved done";
+    } else {
+      el.textContent = "○ 未通过";
+      el.className = "wb-solved todo";
+    }
+  }
+
   function render() {
     var sel = document.getElementById("wb-contest");
     var prev = document.getElementById("wb-prev");
@@ -277,6 +474,7 @@
     } else {
       info.textContent = "-";
     }
+    renderSolvedStatus();
   }
 
   function gotoPrev() {
