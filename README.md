@@ -18,7 +18,7 @@
 
 ### 方式一：直接下载成品
 
-到 Releases 下载 `WUST-OJ刷题助手-便携版.zip`，解压后双击 `启动刷题.vbs`。
+到 Releases 下载 `wust-oj-booster-portable.zip`，解压后双击 `启动刷题.vbs`。
 
 ### 方式二：自己打包
 
