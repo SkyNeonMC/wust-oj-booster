@@ -124,7 +124,10 @@
         var ids = res.data.data.map(function (p) { return p._id; });
         // 同时记下每题的完成情况：my_status === 0 表示已 AC
         var statusMap = {};
-        res.data.data.forEach(function (p) { statusMap[String(p._id)] = p.my_status; });
+        res.data.data.forEach(function (p) {
+          // undefined 会被 JSON.stringify 丢掉，统一存成 null（= 未做）
+          statusMap[String(p._id)] = (p.my_status === undefined ? null : p.my_status);
+        });
         // 与前端一致：按 _id 升序
         ids.sort(function (a, b) { return String(a) > String(b) ? 1 : (String(a) < String(b) ? -1 : 0); });
         var links = ids.map(function (id) {
@@ -138,6 +141,51 @@
       }
     };
     xhr.send();
+  }
+
+  // 直接查询当前题的完成状态。题目详情接口 /api/contest/problem?contest_id=&problem_id=
+  // 会返回 my_status（0 = 已 AC），这正是 OJ 自己显示「You have solved」用的字段。
+  function fetchProblemStatus(cid, pid, callback) {
+    var url = "/api/contest/problem?contest_id=" + encodeURIComponent(cid)
+      + "&problem_id=" + encodeURIComponent(pid);
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.withCredentials = true;
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      try {
+        var res = JSON.parse(xhr.responseText);
+        if (res.error || !res.data) { callback(null); return; }
+        callback(res.data.my_status === undefined ? null : res.data.my_status);
+      } catch (e) {
+        callback(null);
+      }
+    };
+    xhr.send();
+  }
+
+  function refreshSolvedStatus() {
+    var m = location.pathname.match(/\/contest\/(\d+)\/problem\/([^/]+)/);
+    if (!m) return;
+    var cid = m[1];
+    var pid = m[2];
+    try { pid = decodeURIComponent(pid); } catch (e) {}
+    var pathAtCall = location.pathname;
+    var map = getStatusMap(cid);
+    if (checked[cid + "/" + pid]
+      || (Object.prototype.hasOwnProperty.call(map, pid) && map[pid] !== null)) {
+      renderSolvedStatus();
+      return;
+    }
+    fetchProblemStatus(cid, pid, function (st) {
+      if (st === null || location.pathname !== pathAtCall) return;
+      var cur = getStatusMap(cid);
+      cur[pid] = st;
+      saveStatusMap(cid, cur);
+      // 记录已查过，避免「未做」的题每次切回来都重复请求
+      checked[cid + "/" + pid] = true;
+      renderSolvedStatus();
+    });
   }
 
   // 接口暂时拿不到时的兜底：从 1 开始顺序推算，而不是从当前题号开始
@@ -228,6 +276,7 @@
   var fetchedContests = {};   // 已经成功拉过列表的章节，避免重复请求
   var unlocking = {};         // 正在自动解锁的章节
   var autoUnlocked = {};      // 本页已尝试解锁的章节，避免刷新死循环
+  var checked = {};           // 本页已经查过完成状态的题目
 
   // 教学班 contest 多为密码保护，未解锁时题目接口拿不到数据。
   // 密码统一为 2842，检测到 access=false 就自动提交并刷新一次。
@@ -401,6 +450,7 @@
       render();
       ensureAccess(currentContestId);
       ensureProblemList(currentContestId);
+      refreshSolvedStatus();
     } else {
       currentContestId = null;
       problemLinks = [];
@@ -435,13 +485,13 @@
     var map = getStatusMap(currentContestId);
     var key = m[2];
     try { key = decodeURIComponent(key); } catch (e) {}
-    if (!Object.prototype.hasOwnProperty.call(map, key)) {
-      el.textContent = "状态未知";
+    if (!Object.prototype.hasOwnProperty.call(map, key) || map[key] === undefined) {
+      el.textContent = "查询中…";
       el.className = "wb-solved todo";
       return;
     }
     var st = map[key];
-    if (st === null || st === undefined) {
+    if (st === null) {
       el.textContent = "○ 未做";
       el.className = "wb-solved todo";
     } else if (Number(st) === 0) {
