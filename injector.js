@@ -62,25 +62,10 @@
     return (p || "").replace(/\/+$/, "");
   }
 
-  function cacheProblemList(cid) {
-    // 等 Vue 把题目列表渲染出来
-    setTimeout(function () {
-      var re = new RegExp("/contest/" + cid + "/problem/[^/]+/?$");
-      var links = [];
-      var anchors = document.querySelectorAll("a[href]");
-      for (var i = 0; i < anchors.length; i++) {
-        var h = normalizeHref(anchors[i].getAttribute("href"));
-        if (h && re.test(h)) links.push(h);
-      }
-      links = links.filter(function (v, i, a) { return a.indexOf(v) === i; });
-      if (links.length) {
-        try {
-          localStorage.setItem(LS_PREFIX + cid, JSON.stringify(links));
-        } catch (e) { /* 隐私模式下忽略 */ }
-        problemLinks = links;
-        showHint("已记住本章 " + links.length + " 道题");
-      }
-    }, 1200);
+  function saveProblemLinks(cid, links) {
+    try {
+      localStorage.setItem(LS_PREFIX + cid, JSON.stringify(links));
+    } catch (e) { /* 隐私模式下忽略 */ }
   }
 
   function getProblemLinks(cid) {
@@ -93,18 +78,44 @@
     }
   }
 
-  // 没访问过题目列表页时，按当前题号顺序推算一个兜底列表
+  // 直接从 OJ 接口拉取本章题目列表（列表页用 JS 跳转，抓不到 <a href>）
+  function fetchProblemList(cid, callback) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/api/contest/problem?contest_id=" + encodeURIComponent(cid), true);
+    xhr.withCredentials = true;
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      try {
+        var res = JSON.parse(xhr.responseText);
+        if (res.error || !res.data || !res.data.data || !res.data.data.length) {
+          callback([]);
+          return;
+        }
+        var ids = res.data.data.map(function (p) { return p._id; });
+        // 与前端一致：按 _id 升序
+        ids.sort(function (a, b) { return String(a) > String(b) ? 1 : (String(a) < String(b) ? -1 : 0); });
+        var links = ids.map(function (id) {
+          return "/contest/" + cid + "/problem/" + encodeURIComponent(id) + "/";
+        });
+        saveProblemLinks(cid, links);
+        callback(links);
+      } catch (e) {
+        callback([]);
+      }
+    };
+    xhr.send();
+  }
+
+  // 接口暂时拿不到时的兜底：从 1 开始顺序推算，而不是从当前题号开始
   function fallbackLinks(cid, cur) {
     var out = [];
     var base = "/contest/" + cid + "/problem/";
     if (/^[A-Za-z]$/.test(cur)) {
-      var start = cur.toUpperCase().charCodeAt(0) - 65;
       for (var i = 0; i < 15; i++) {
-        out.push(base + String.fromCharCode(65 + start + i) + "/");
+        out.push(base + String.fromCharCode(65 + i) + "/");
       }
     } else if (/^\d+$/.test(cur)) {
-      var n = parseInt(cur, 10);
-      for (var j = 0; j < 15; j++) out.push(base + (n + j) + "/");
+      for (var j = 1; j <= 15; j++) out.push(base + j + "/");
     }
     return out;
   }
@@ -177,6 +188,27 @@
   var currentContestId = null;
   var problemLinks = [];
   var currentIndex = -1;
+  var fetchedContests = {};   // 已经成功拉过列表的章节，避免重复请求
+
+  function locateCurrent() {
+    var path = location.pathname;
+    var mProb = path.match(/\/contest\/(\d+)\/problem\/([^/]+)/);
+    if (!mProb || !problemLinks.length) { currentIndex = -1; return; }
+    var cur = pathKey(path);
+    var i;
+    for (i = 0; i < problemLinks.length; i++) {
+      if (pathKey(problemLinks[i]) === cur) { currentIndex = i; return; }
+    }
+    // 解码后再比一次，兼容题号里有特殊字符
+    var decoded = decodeURIComponent(mProb[2]);
+    for (i = 0; i < problemLinks.length; i++) {
+      if (decodeURIComponent(problemLinks[i]).indexOf("/problem/" + decoded) >= 0) {
+        currentIndex = i;
+        return;
+      }
+    }
+    currentIndex = -1;
+  }
 
   function updateState() {
     var path = location.pathname;
@@ -190,30 +222,38 @@
     if (mList) {
       currentContestId = mList[1];
       problemLinks = getProblemLinks(currentContestId);
-      cacheProblemList(currentContestId);
       currentIndex = -1;
+      render();
+      ensureProblemList(currentContestId);
     } else if (mProb) {
       currentContestId = mProb[1];
       problemLinks = getProblemLinks(currentContestId);
       if (!problemLinks.length) {
         problemLinks = fallbackLinks(currentContestId, mProb[2]);
       }
-      var cur = pathKey(path);
-      currentIndex = -1;
-      for (var i = 0; i < problemLinks.length; i++) {
-        if (pathKey(problemLinks[i]) === cur) { currentIndex = i; break; }
-      }
-      if (currentIndex < 0) {
-        for (var j = 0; j < problemLinks.length; j++) {
-          if (problemLinks[j].indexOf("/problem/" + mProb[2]) >= 0) { currentIndex = j; break; }
-        }
-      }
+      locateCurrent();
+      render();
+      ensureProblemList(currentContestId);
     } else {
       currentContestId = null;
       problemLinks = [];
       currentIndex = -1;
+      render();
     }
-    render();
+  }
+
+  // 拉取真实题目列表；拿到后重新定位当前题，修正进度和上下题
+  function ensureProblemList(cid) {
+    if (fetchedContests[cid]) return;
+    fetchedContests[cid] = true;
+    fetchProblemList(cid, function (links) {
+      if (!links.length) return;                  // 未登录等，保留兜底
+      if (currentContestId !== cid) return;       // 已切到别的章节
+      problemLinks = links;
+      locateCurrent();                            // 关键：用真实顺序重新算第几题
+      render();
+      showHint("已加载本章 " + links.length + " 道题");
+    });
   }
 
   function render() {
