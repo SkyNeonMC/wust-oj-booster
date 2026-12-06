@@ -154,7 +154,8 @@ def check_update():
             "error": False,
             "current": VERSION,
             "latest": latest.lstrip("vV"),
-            "tag": d.get("tag_name") or "",
+            # 文件始终从默认分支取：tag 指向的快照在 hotfix 后会落后于仓库
+            "tag": "main",
             "needUpdate": version_tuple(latest) > version_tuple(VERSION),
             "notes": d.get("body") or "",
             "page": d.get("html_url") or "",
